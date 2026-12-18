@@ -22,19 +22,25 @@ async function store(access, work) {
 let plates = [];
 
 /* ---------- Skärmar ---------- */
-const SCREENS = ['home', 'game', 'any', 'book'], scrolled = {};
+const SCREENS = ['home', 'game', 'any', 'photos'], scrolled = {};
 let screen_ = 'home', game = 'order', hundred = 0;
 const shown = {};
 
 // Egna poster i historiken gör att svep från vänsterkanten går tillbaka, som i andra appar.
 function show(name, motion) {
   scrolled[screen_] = scrollY; screen_ = name;
+  $('tabs').hidden = name === 'game' || name === 'any'; $('track').hidden = !$('tabs').hidden;
+  for (const b of $('tabs').children) b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   for (const s of SCREENS) { $(s).hidden = s !== name; $(s).classList.remove('push', 'pop'); }
   if (motion) $(name).classList.add(motion);
   draw();
   scrollTo(0, motion === 'push' ? 0 : scrolled[name] || 0);
 }
 function go(name) { history.pushState({ screen: name, game }, ''); show(name, 'push'); }
+function tab(name) {
+  if (name === screen_) return scrollTo({ top: 0, behavior: 'smooth' });
+  history.replaceState({ screen: name }, ''); show(name);
+}
 function openGame(id) { if (id === 'any') go('any'); else { game = id; go('game'); } }
 let tappedBack = false;
 addEventListener('popstate', e => {
@@ -71,17 +77,32 @@ function fill(ul, list, empty) {
   if (!list.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = empty; ul.append(li); }
 }
 
+function bar(size, goal) {
+  const b = document.createElement('span'), fill = document.createElement('b');
+  b.className = 'meter'; b.setAttribute('aria-hidden', 'true'); fill.style.width = size / goal * 100 + '%'; fill.hidden = !size;
+  b.append(fill);
+  return b;
+}
+// Förloppet längst ned på spelets egen sida.
+function drawTrack(id, size) {
+  const goal = goalOf(id, size), open = !gameOf(id).total;
+  $('track').style.setProperty('--tone', gameOf(id).tone);
+  $('track-text').textContent = open ? size + ' ord' : size + ' av ' + goal;
+  $('track-part').textContent = open ? 'nästa mål ' + goal : (size && size / goal < .01 ? 'under 1' : Math.floor(size / goal * 100)) + ' %';
+  $('track-bar').replaceChildren(bar(size, goal));
+}
+
 // Sifferhjulet med förra, nästa och kommande nummer. Rullar ett steg när ett nummer hittas.
 function drawDial(el, id, p) {
   const n = p[id].next, step = id === 'down' ? -1 : 1, roll = n === shown[id] + step;
-  const now = Math.min(Math.max(n, 0), 999), reel = document.createElement('span'), eu = document.createElement('span');
+  const now = Math.min(Math.max(n, 1), 999), reel = document.createElement('span'), eu = document.createElement('span');
   reel.className = 'reel'; eu.className = 'eu';
   eu.innerHTML = '<svg viewBox="0 0 40 110" width="100%" height="100%" aria-hidden="true"><g fill="#fc0">' +
     Array.from({ length: 12 }, (_, i) => `<circle cx="${20 + 11 * Math.sin(i * Math.PI / 6)}" cy="${32 - 11 * Math.cos(i * Math.PI / 6)}" r="1.7"/>`).join('') +
     '</g><text x="20" y="92" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="24" fill="#fff">S</text></svg>';
   for (const k of [now - step, now, now + step]) {
     const b = document.createElement('b');
-    b.textContent = k < 0 || k > 999 ? '' : pad3(k);
+    b.textContent = k < 1 || k > 999 ? '' : pad3(k);
     if (k === now) b.className = 'now'; else b.setAttribute('aria-hidden', 'true');
     reel.append(b);
   }
@@ -100,14 +121,15 @@ function dots(svg, numbers, any) {
 const ALL_DOTS = Array.from({ length: 1000 }, (_, n) => {
   const h = Math.floor(n / 100), i = n % 100;
   return [(h % 5) * 11 + i % 10 + .5, Math.floor(h / 5) * 10.5 + Math.floor(i / 10) + .5, n];
-});
+}).slice(1);
 
 // Liten bild av ett spel: en prick per sak att hitta, eller senaste numret eller ordet.
 function tilePicture(id, { found, keys, next }) {
   if (id === 'down' || id === 'words') {
     const b = document.createElement('b');
-    b.className = 'sign'; b.textContent = id === 'down' ? pad3(Math.max(next, 0)) : [...found.keys()].pop() || 'ORD';
+    b.className = 'sign'; b.textContent = id === 'down' ? pad3(Math.max(next, 1)) : [...found.keys()].pop() || 'ORD';
     if (id === 'words' && !found.size) b.classList.add('none');
+    if (b.textContent.length > 4) b.classList.add('long');
     return b;
   }
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), total = gameOf(id).total;
@@ -123,21 +145,19 @@ function status(id, { found, done, next }) {
   return id === 'words' ? found.size + ' ord' : found.size + ' av ' + gameOf(id).total;
 }
 function drawHome(p) {
-  const order = p.order.found.size;
-  $('home-order').textContent = p.order.done ? 'Klart! Alla 1000 hittade.' : order ? order + ' av 1000 hittade' : 'Börja med en skylt som slutar på 000';
-  $('home-any').textContent = p.any.found.size + ' av 1000 hittade';
+  const order = p.order.found.size, any = p.any.found.size;
+  $('home-order').textContent = p.order.done ? 'Klart! Alla 999 hittade.' : order ? order + ' av 999 hittade' : 'Börja med en skylt som slutar på 001';
+  $('home-any').textContent = any + ' av 999 hittade';
+  $('home-order-bar').replaceChildren(bar(order, 999)); $('home-any-bar').replaceChildren(bar(any, 999));
   dots($('home-map'), ALL_DOTS, p.any.found);
   drawDial($('go-order').querySelector('.dial'), 'order', p);
   $('tiles').replaceChildren(...GAMES.slice(2).map(g => {
     const b = document.createElement('button'), title = document.createElement('span'), text = document.createElement('span');
-    b.type = 'button'; b.className = 'mode tile tone'; b.style.setProperty('--tone', g.tone); b.onclick = () => openGame(g.id);
-    title.className = 'mode-title'; title.textContent = g.title; text.className = 'mode-text'; text.textContent = g.id === 'down' ? p.down.found.size + ' av 1000' : status(g.id, p[g.id]);
-    b.append(title, tilePicture(g.id, p[g.id]), text);
+    b.type = 'button'; b.className = 'mode tile'; b.style.setProperty('--tone', g.tone); b.style.setProperty('--deep', g.deep); b.onclick = () => openGame(g.id);
+    title.className = 'mode-title'; title.textContent = g.title; text.className = 'mode-text'; text.textContent = g.id === 'down' && !p.down.done ? p.down.found.size + ' av 999' : status(g.id, p[g.id]);
+    b.append(title, tilePicture(g.id, p[g.id]), text, bar(p[g.id].found.size, goalOf(g.id, p[g.id].found.size)));
     return b;
   }));
-  $('home-book').textContent = !plates.length ? 'Här hamnar skyltarna du fotar' : plates.length === 1 ? '1 skylt' : plates.length + ' skyltar';
-  const photos = plates.filter(p => p.photo).sort((a, b) => b.time - a.time).slice(0, 3).map(p => { const i = document.createElement('img'); i.alt = ''; i.src = p.photo; return i; });
-  $('home-photos').replaceChildren(...photos); $('home-photos').hidden = !photos.length;
 }
 function cells(keys, found) {
   return keys.map(k => {
@@ -152,38 +172,48 @@ function drawGame(all) {
   $('game').style.setProperty('--tone', g.tone);
   $('game-title').textContent = g.title;
   $('game-how').textContent = !p.done ? g.how : dial ? 'Klart! Du har hittat alla.' : 'Klart! Du har hittat alla ' + g.total + '.';
-  $('dial').hidden = $('game-count').hidden = !dial; $('game-total').hidden = dial;
+  $('dial').hidden = !dial; $('game-total').hidden = dial;
   if (dial) drawDial($('dial'), game, all);
-  $('game-count').textContent = size + ' av 1000 hittade';
   $('game-size').textContent = size; $('game-of').textContent = g.total ? ' av ' + g.total : ' ord';
-  $('game-meter').style.width = size / g.total * 100 + '%'; $('game-meter').parentNode.hidden = !g.total || !size;
+  drawTrack(game, size);
   $('game-run').hidden = !run || !size;
   if (run && size) $('game-run').textContent = pad3(p.keys[0]) + ' till ' + pad3(p.keys.at(-1));
   $('game-grid').hidden = !p.keys.length;
   $('game-grid').classList.toggle('loose', !run);
   $('game-grid').replaceChildren(...cells(p.keys, p.found));
-  const empty = game === 'order' ? 'Inget än. Första skylten ska sluta på 000.' : game === 'down' ? 'Inget än. Första skylten ska sluta på 999.' : 'Inget än. Skyltar du fotar hamnar här om de passar.';
+  const empty = game === 'order' ? 'Inget än. Första skylten ska sluta på 001.' : game === 'down' ? 'Inget än. Första skylten ska sluta på 999.' : 'Inget än. Skyltar du fotar hamnar här om de passar.';
   fill($('game-list'), [...p.found.values()].sort((a, b) => b.time - a.time).slice(0, game === 'words' ? Infinity : 20), empty);
 }
 function drawAny(p) {
   const any = p.any.found;
   $('any-count').textContent = any.size;
+  drawTrack('any', any.size);
   $('hundreds').replaceChildren(...Array.from({ length: 10 }, (_, h) => {
     const b = document.createElement('button'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('class', 'dots');
-    dots(svg, Array.from({ length: 100 }, (_, i) => [i % 10 * 2 + 1, Math.floor(i / 10) * 2 + 1, h * 100 + i]), any);
+    dots(svg, Array.from({ length: 100 }, (_, i) => [i % 10 * 2 + 1, Math.floor(i / 10) * 2 + 1, h * 100 + i]).filter(d => d[2]), any);
     b.type = 'button'; b.setAttribute('aria-pressed', h === hundred); b.append(svg, h + '00');
     b.onclick = () => { hundred = h; draw(); };
     return b;
   }));
-  const keys = steps(100, hundred * 100, 1);
+  const keys = steps(100, hundred * 100, 1).filter(n => n);
   $('grid').replaceChildren(...cells(keys, any));
-  $('grid-title').textContent = hundred + '00 till ' + hundred + '99';
-  $('grid-count').textContent = keys.filter(k => any.has(k)).length + ' av 100';
+  $('grid-title').textContent = pad3(keys[0]) + ' till ' + hundred + '99';
+  $('grid-count').textContent = keys.filter(k => any.has(k)).length + ' av ' + keys.length;
 }
-function drawBook() {
-  const q = clean($('search').value), list = [...plates].sort((a, b) => b.time - a.time);
-  fill($('book-list'), list.filter(p => p.plate.includes(q)), q ? 'Inga skyltar matchar sökningen.' : 'Boken är tom. Tryck på Fota skylt för att börja.');
+// Rutnät som i Bilder, med numret på varje bild.
+function drawPhotos() {
+  const q = clean($('search').value), list = [...plates].sort((a, b) => b.time - a.time).filter(p => p.plate.includes(q));
+  $('photos-count').textContent = plates.length === 1 ? '1 skylt' : plates.length + ' skyltar';
+  $('photos-empty').hidden = !!list.length;
+  $('photos-empty').textContent = q ? 'Inga skyltar matchar sökningen.' : 'Här samlas alla skyltar du fotar. Tryck på kameran för att ta den första.';
+  $('wall').replaceChildren(...list.map(p => {
+    const b = document.createElement('button'), name = document.createElement('span');
+    b.type = 'button'; b.onclick = () => openReview(p); name.textContent = pretty(p.plate);
+    if (p.photo) { const i = document.createElement('img'); i.loading = 'lazy'; i.alt = ''; i.src = p.photo; b.append(i); } else b.className = 'bare';
+    b.append(name);
+    return b;
+  }));
 }
 function draw() {
   const p = progress(plates);
@@ -191,7 +221,7 @@ function draw() {
   if (screen_ === 'home') drawHome(p);
   if (screen_ === 'game') drawGame(p);
   if (screen_ === 'any') drawAny(p);
-  if (screen_ === 'book') drawBook();
+  if (screen_ === 'photos') drawPhotos();
 }
 let toastTimer;
 function toast(text) {
@@ -314,7 +344,7 @@ $('stage').addEventListener('wheel', e => { if (image) { e.preventDefault(); zoo
 addEventListener('resize', () => { if (image) drawPicture(); });
 
 /* ---------- Kontrollera, spara, ändra, ta bort ---------- */
-let current = null, note = '';
+let current = null, note = '', judged = null;
 function openReview(entry, message = '') {
   current = entry; note = message;
   $('review-photo').hidden = !entry.photo;
@@ -323,6 +353,7 @@ function openReview(entry, message = '') {
   $('review-date').textContent = entry.id ? 'Sparad ' + when(entry.time) : '';
   $('review-title').textContent = entry.id ? 'Skylt' : 'Ny skylt';
   $('delete-group').hidden = !entry.id;
+  $('is-word').checked = !!entry.word;
   $('review').showModal();
   $('review').scrollTop = 0;
   judge();
@@ -332,21 +363,29 @@ function hits(entry) {
   const after = progress(plates.filter(p => p.id !== entry.id).concat(entry));
   return GAMES.filter(g => [...after[g.id].found.values()].includes(entry)).map(g => ({ ...g, text: status(g.id, after[g.id]) }));
 }
-function verdict(plate, count) {
-  if (!plate) return note || 'Skriv in numret.';
-  if (plate.length < 2 || plate.length > 7) return 'En skylt har mellan 2 och 7 tecken.';
-  const parts = [], twin = plates.find(p => p.plate === plate && p.id !== current.id);
-  if (twin) parts.push('Skylten finns redan i boken, från ' + when(twin.time) + '.');
-  if (!lettersOf(plate)) parts.push('Sparas i boken men räknas inte i spelen. Där räknas bara vanliga skyltar, som ABC 123.');
-  else if (numberOf(plate) === null) parts.push('Skylten slutar på en bokstav och räknas bara i A to Z och Real Words.');
-  if (lettersOf(plate) && !count) parts.push('Den ger inget nytt i spelen.');
-  return parts.join(' ');
+const draft = () => ({ id: current.id, plate: clean($('number').value), time: current.time || Date.now(), word: $('is-word').checked });
+// Varför en skylt inte räknas, eller '' om den gör det. Skyltar som inte räknas går inte att spara.
+function refusal(p) {
+  if (p.plate.length < 2 || p.plate.length > 7) return 'En skylt har mellan 2 och 7 tecken.';
+  if (allowed(p)) return '';
+  const word = lettersOf(p.plate);
+  if (/^[A-Z]{3}000$/.test(p.plate)) return 'Nummer 000 finns inte på svenska skyltar. Kontrollera numret.';
+  if (word === p.plate) return 'Personliga skyltar räknas bara om hela skylten är ett riktigt ord. Annars sparas den inte.';
+  if (word) return 'Skylten slutar på en bokstav. Den räknas inte och sparas inte, om inte ' + word + ' är ett riktigt ord.';
+  return 'Skylten räknas inte och sparas inte. Den måste ha tre bokstäver och tre siffror, eller bilda ett riktigt ord.';
 }
 function judge() {
-  const plate = clean($('number').value), ok = plate.length >= 2 && plate.length <= 7;
-  const list = ok ? hits({ id: current.id, plate, time: current.time || Date.now() }) : [];
+  const p = draft(), no = p.plate ? refusal(p) : '', ok = !!p.plate && !no, word = lettersOf(p.plate);
+  const list = ok ? hits(p) : [], twin = ok && plates.find(q => q.plate === p.plate && q.id !== p.id);
+  judged = word;
   $('save').disabled = !ok;
-  $('verdict').textContent = verdict(plate, list.length);
+  $('word-row').hidden = !word || WORDS.has(word);
+  $('word-name').textContent = word + ' är ett riktigt ord';
+  $('refused').hidden = !no; $('refused-text').textContent = no;
+  $('verdict').textContent = !p.plate ? note || 'Skriv in numret.' : !ok ? '' : [
+    twin ? 'Skylten finns redan, från ' + when(twin.time) + '.' : '',
+    numberOf(p.plate) === null ? 'Räknas bara i Real Words.' : '',
+    list.length ? '' : 'Den ger inget nytt i spelen.'].filter(Boolean).join(' ');
   $('hits').hidden = $('hits-title').hidden = !list.length;
   $('hits').replaceChildren(...list.map(g => {
     const li = document.createElement('li'), dot = document.createElement('i'), name = document.createElement('strong'), text = document.createElement('small');
@@ -355,13 +394,16 @@ function judge() {
     return li;
   }));
 }
-$('number').oninput = judge;
+$('is-word').onchange = judge;
+// Ett nytt ord måste godkännas på nytt.
+$('number').oninput = () => { if (lettersOf(clean($('number').value)) !== judged) $('is-word').checked = false; judge(); };
 $('form').onsubmit = async e => {
   e.preventDefault();
   if ($('save').disabled) return;
   $('save').disabled = true;
   const isNew = !current.id, time = current.time || Date.now(), before = progress(plates);
   const entry = { id: current.id || time + '-' + Math.random().toString(36).slice(2, 8), plate: clean($('number').value), time, photo: current.photo || '' };
+  if ($('is-word').checked && !$('word-row').hidden) entry.word = true;
   try { await store('readwrite', s => s.put(entry)); }
   catch { $('save').disabled = false; $('verdict').textContent = 'Det gick inte att spara. Kontrollera att telefonen har ledigt utrymme och försök igen.'; return; }
   plates = plates.filter(p => p.id !== entry.id).concat(entry);
@@ -371,7 +413,7 @@ $('form').onsubmit = async e => {
   draw();
   const after = progress(plates), won = GAMES.filter(g => after[g.id].done && !before[g.id].done), count = hits(entry).length;
   if (won.length) toast(won.map(g => g.title).join(' och ') + ' är klart!');
-  else toast(pretty(entry.plate) + (isNew ? ' är sparad' : ' är ändrad') + (count ? ' och räknas i ' + count + ' spel.' : ' i boken.'));
+  else toast(pretty(entry.plate) + (isNew ? ' är sparad' : ' är ändrad') + (count ? ' och räknas i ' + count + ' spel.' : '. Den ger inget nytt i spelen.'));
   if (isNew && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 };
 $('delete').onclick = () => {
@@ -407,11 +449,11 @@ $('import').onchange = async e => {
     if (data.app !== 'zero-to-a-thousand' || !Array.isArray(data.plates)) throw new Error('fel fil');
     const have = new Set(plates.map(p => p.id));
     const add = data.plates.filter(p => p && typeof p.id === 'string' && Number.isFinite(p.time) && typeof p.plate === 'string' && clean(p.plate) && !have.has(p.id))
-      .map(p => ({ id: p.id, time: p.time, plate: clean(p.plate).slice(0, 7), photo: /^data:image\/jpeg;base64,/.test(p.photo) ? p.photo : '' }));
+      .map(p => ({ id: p.id, time: p.time, plate: clean(p.plate).slice(0, 7), photo: /^data:image\/jpeg;base64,/.test(p.photo) ? p.photo : '', ...(p.word === true && { word: true }) }));
     await store('readwrite', s => { add.forEach(p => s.put(p)); });
     plates = plates.concat(add); draw();
-    toast(add.length ? add.length + (add.length === 1 ? ' skylt' : ' skyltar') + ' lades till.' : 'Allt i kopian fanns redan i boken.');
-  } catch { toast('Filen gick inte att läsa som en kopia av boken.'); }
+    toast(add.length ? add.length + (add.length === 1 ? ' skylt' : ' skyltar') + ' lades till.' : 'Allt i kopian fanns redan.');
+  } catch { toast('Filen gick inte att läsa som en kopia.'); }
 };
 
 /* ---------- Start ---------- */
@@ -421,9 +463,10 @@ $('camera').oncancel = e => { e.preventDefault(); closeCamera(); };
 $('snap').onclick = snap;
 $('manual').onclick = () => { closeCamera(); openReview({ plate: '', photo: '' }); $('number').focus(); };
 $('review-close').onclick = () => $('review').close();
-$('go-order').onclick = () => openGame('order'); $('go-any').onclick = () => openGame('any'); $('go-book').onclick = () => go('book');
+$('go-order').onclick = () => openGame('order'); $('go-any').onclick = () => openGame('any');
+for (const b of $('tabs').children) b.onclick = () => tab(b.dataset.tab);
 for (const b of document.querySelectorAll('.back')) b.onclick = () => { tappedBack = true; history.back(); };
-$('search').oninput = drawBook;
+$('search').oninput = drawPhotos;
 document.addEventListener('visibilitychange', () => {
   if (!$('camera').open || image) return;
   session++; stopCamera(); busy(false);
@@ -432,5 +475,5 @@ document.addEventListener('visibilitychange', () => {
 $('install').hidden = navigator.standalone !== false; // false bara i Safari på iPhone, utanför hemskärmen
 history.scrollRestoration = 'manual';
 history.replaceState({ screen: 'home' }, '');
-store('readonly', s => s.getAll()).then(list => { plates = list; draw(); }, () => { draw(); toast('Boken gick inte att öppna. Stäng privat surfning och försök igen.'); });
+store('readonly', s => s.getAll()).then(list => { plates = list; draw(); }, () => { draw(); toast('Bilderna gick inte att öppna. Stäng privat surfning och försök igen.'); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
