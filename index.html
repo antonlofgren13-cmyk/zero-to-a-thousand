@@ -6,91 +6,120 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Fota registreringsskyltar och samla alla nummer från 000 till 999.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#00569d">
+<meta name="theme-color" content="#f2f2f7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="0 to 1000">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <section id="play">
-    <header>
-      <h1>Zero to a Thousand</h1>
-      <div class="switch" role="group" aria-label="Spelläge">
-        <button id="mode-order" type="button">I ordning</button>
-        <button id="mode-any" type="button">Valfri ordning</button>
-      </div>
-    </header>
-    <p id="install" hidden>Lägg appen på hemskärmen innan du börjar samla: tryck på Dela i Safari och välj Lägg till på hemskärmen. Boken i Safari och boken på hemskärmen är två olika böcker.</p>
-    <div id="order">
-      <p id="order-label">Leta efter en skylt med</p>
-      <div class="plate" aria-live="polite"><i>S</i><span class="dots">•••</span><span id="next">000</span></div>
-      <div class="bar"><b id="order-bar"></b></div>
-      <p id="order-count"></p>
-      <h2>Senast hittade</h2>
-      <ul id="order-list" class="rows"></ul>
-    </div>
-    <div id="any" hidden>
-      <p class="big"><span id="any-count">0</span> av 1000</p>
-      <div class="bar"><b id="any-bar"></b></div>
-      <div id="hundreds" class="hundreds" role="group" aria-label="Välj hundratal"></div>
-      <div id="grid" class="grid"></div>
-    </div>
-  </section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 4.5 7.5 12l7.5 7.5"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 9.2A2.2 2.2 0 0 1 5.2 7h1.6c.6 0 1.1-.3 1.4-.8l.6-1c.3-.5.8-.7 1.4-.7h3.6c.6 0 1.1.2 1.4.7l.6 1c.3.5.8.8 1.4.8h1.6A2.2 2.2 0 0 1 21 9.2v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.3Z"/><circle cx="12" cy="13" r="3.7"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m3.5 17 5-4.5 3.5 3 3.5-3.5 5 4.5"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12.5" rx="2.8"/><path d="M6.5 10h.01M10.2 10h.01M13.9 10h.01M17.5 10h.01M8 14.5h8"/></symbol>
+</svg>
 
-  <section id="book" hidden>
-    <header><h1>Boken</h1><p id="book-count"></p></header>
-    <input id="search" type="search" placeholder="Sök nummer" aria-label="Sök nummer" autocomplete="off" autocapitalize="characters">
-    <ul id="book-list" class="rows"></ul>
-    <div class="backup">
-      <h2>Säkerhetskopia</h2>
-      <p>Allt sparas bara på den här telefonen. Spara en kopia då och då, så kan du lägga tillbaka boken om telefonen byts eller appen tas bort.</p>
-      <button id="export" type="button">Spara kopia</button>
-      <label class="button">Läs in kopia<input id="import" type="file" accept="application/json,.json"></label>
-    </div>
-  </section>
+<main id="home" class="screen">
+  <h1>Zero to a&nbsp;Thousand</h1>
+  <p id="install" class="note" hidden>Lägg appen på hemskärmen innan du börjar samla: tryck på Dela i Safari och välj Lägg till på hemskärmen. Boken i Safari och boken på hemskärmen är två olika böcker.</p>
+
+  <button id="go-order" class="mode orange" type="button">
+    <span class="mode-title">Play in Order</span>
+    <span class="dial small"></span>
+    <span class="mode-text" id="home-order"></span>
+  </button>
+  <button id="go-any" class="mode mint" type="button">
+    <span class="mode-title">Collect Them All</span>
+    <svg id="home-map" class="dots" viewBox="0 0 54 20.5" aria-hidden="true"></svg>
+    <span class="mode-text" id="home-any"></span>
+  </button>
+  <button id="go-book" class="book-row" type="button">
+    <span id="home-photos" class="stack" aria-hidden="true"></span>
+    <span><strong>Boken</strong><small id="home-book"></small></span>
+    <svg class="icon chevron"><use href="#i-next"/></svg>
+  </button>
 </main>
 
-<nav>
-  <button id="tab-play" type="button">Spela</button>
-  <button id="shoot" type="button">Fota skylt</button>
-  <button id="tab-book" type="button">Boken</button>
-</nav>
+<main id="order" class="screen" hidden>
+  <div class="field orange">
+    <div class="bar"><button class="back glass" type="button" aria-label="Tillbaka"><svg class="icon"><use href="#i-back"/></svg></button><h1>Play in Order</h1></div>
+    <p id="order-label" class="lead">Leta efter en skylt med</p>
+    <div class="dial" id="dial"></div>
+    <div class="meter" aria-hidden="true"><b id="order-meter"></b></div>
+    <p id="order-count" class="count"></p>
+  </div>
+  <h2>Senast hittade</h2>
+  <ul id="order-list" class="group"></ul>
+</main>
 
-<div id="camera" class="sheet" role="dialog" aria-modal="true" aria-label="Fota skylt" hidden>
+<main id="any" class="screen" hidden>
+  <div class="field mint">
+    <div class="bar"><button class="back glass" type="button" aria-label="Tillbaka"><svg class="icon"><use href="#i-back"/></svg></button><h1>Collect Them All</h1></div>
+    <p class="total"><span id="any-count">0</span> av 1000</p>
+    <div id="hundreds" class="hundreds" role="group" aria-label="Välj hundratal"></div>
+  </div>
+  <div class="between"><h2 id="grid-title"></h2><p id="grid-count"></p></div>
+  <div id="grid" class="grid"></div>
+</main>
+
+<main id="book" class="screen" hidden>
+  <div class="bar"><button class="back glass" type="button" aria-label="Tillbaka"><svg class="icon"><use href="#i-back"/></svg></button></div>
+  <h1>Boken</h1>
+  <input id="search" type="search" placeholder="Sök nummer" aria-label="Sök nummer" autocomplete="off" autocapitalize="characters" enterkeyhint="search">
+  <ul id="book-list" class="group"></ul>
+  <h2>Säkerhetskopia</h2>
+  <div class="group actions">
+    <button id="export" type="button">Spara kopia</button>
+    <label>Läs in kopia<input id="import" type="file" accept="application/json,.json"></label>
+  </div>
+  <p class="foot">Allt sparas bara på den här telefonen. Med en kopia kan du lägga tillbaka boken om du byter telefon eller tar bort appen.</p>
+</main>
+
+<button id="shoot" type="button"><svg class="icon"><use href="#i-camera"/></svg>Fota skylt</button>
+
+<dialog id="camera" aria-label="Fota skylt">
   <div id="stage">
     <video id="video" playsinline muted autoplay></video>
     <canvas id="picture" hidden></canvas>
     <div id="frame"></div>
     <p id="camera-msg" role="status"></p>
   </div>
-  <div class="actions">
-    <button id="camera-close" type="button">Avbryt</button>
-    <button id="snap" type="button" class="primary">Läs av</button>
-    <label class="button">Välj bild<input id="file" type="file" accept="image/*"></label>
+  <button id="camera-close" class="glass" type="button" aria-label="Stäng kameran"><svg class="icon"><use href="#i-close"/></svg></button>
+  <div class="controls">
+    <label class="tool"><span><svg class="icon"><use href="#i-photo"/></svg></span>Välj bild<input id="file" type="file" accept="image/*"></label>
+    <button id="snap" type="button" aria-label="Läs av skylten"></button>
+    <button id="manual" class="tool" type="button"><span><svg class="icon"><use href="#i-keys"/></svg></span>Skriv själv</button>
   </div>
-  <button id="manual" type="button" class="plain">Skriv in numret själv</button>
-</div>
+</dialog>
 
-<div id="review" class="sheet" role="dialog" aria-modal="true" aria-label="Kontrollera numret" hidden>
+<dialog id="review" class="sheet" aria-labelledby="review-title">
   <form id="form">
-    <img id="review-photo" alt="Bilden på skylten">
-    <label for="number">Stämmer numret?</label>
-    <div class="plate"><i>S</i><input id="number" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>
-    <p id="verdict" role="status"></p>
-    <p id="review-date"></p>
-    <div class="actions">
+    <div class="sheet-bar">
       <button id="review-close" type="button">Avbryt</button>
-      <button id="save" type="submit" class="primary">Spara i boken</button>
+      <h2 id="review-title">Ny skylt</h2>
+      <button id="save" type="submit">Spara</button>
     </div>
-    <button id="delete" type="button" class="plain" hidden>Ta bort ur boken</button>
+    <label for="number" class="lead">Stämmer numret?</label>
+    <div class="plate"><input id="number" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>
+    <p id="verdict" role="status"></p>
+    <img id="review-photo" alt="Bilden på skylten">
+    <p id="review-date" class="foot"></p>
+    <div class="group actions" id="delete-group"><button id="delete" class="red" type="button">Ta bort ur boken</button></div>
   </form>
-</div>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-text">
+  <div class="group actions"><p id="confirm-text"></p><button id="confirm-yes" class="red" type="button">Ta bort skylten</button></div>
+  <div class="group actions"><button id="confirm-no" type="button"><strong>Avbryt</strong></button></div>
+</dialog>
+
 <p id="toast" role="status"></p>
 <script src="vendor/tesseract.min.js" defer></script>
 <script src="ocr.js" defer></script>

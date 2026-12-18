@@ -1,5 +1,5 @@
 // Gör att appen fungerar utan internet. Höj versionen när någon fil ändras.
-const CACHE = 'zero-to-a-thousand-v1';
+const CACHE = 'zero-to-a-thousand-v2';
 const FILES = ['./', 'style.css', 'app.js', 'ocr.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', 'vendor/eng.traineddata.gz'];
 
