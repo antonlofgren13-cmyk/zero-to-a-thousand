@@ -1,6 +1,6 @@
 # Zero to a Thousand
 
-Webbapp där man fotar svenska registreringsskyltar och samlar alla nummer från 000 till 999, i ordning (Play in Order) eller fritt (Collect Them All).
+Webbapp där man fotar svenska registreringsskyltar och samlar nummer, bokstäver och ord i tio spel samtidigt. En sparad skylt räknas i alla spel där den passar. Reglerna ligger i `games.js`.
 
 - Avläsningen sker i telefonen med [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0, ligger i `vendor/`).
 - Bilder och nummer sparas bara i telefonen (IndexedDB). Inget skickas någonstans.

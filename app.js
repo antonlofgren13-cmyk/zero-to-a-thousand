@@ -1,10 +1,7 @@
 const $ = id => document.getElementById(id);
-const pad3 = n => String(n).padStart(3, '0');
 const clean = s => s.toUpperCase().replace(/[^A-ZÅÄÖ0-9]/g, '');
 const pretty = s => /^[A-Z]{3}\d\d[A-Z\d]$/.test(s) ? s.slice(0, 3) + ' ' + s.slice(3) : s;
 const when = t => new Date(t).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' });
-// Bara vanliga skyltar med tre siffror räknas i spelet, inte ABC 12A eller personliga skyltar.
-const numberOf = plate => /^[A-Z]{3}\d{3}$/.test(plate) ? Number(plate.slice(3)) : null;
 
 /* ---------- Lagring på telefonen ---------- */
 const dbReady = new Promise((resolve, reject) => {
@@ -22,22 +19,12 @@ async function store(access, work) {
   });
 }
 
-/* ---------- Spelregler, räknas alltid fram ur boken ---------- */
 let plates = [];
-function progress(list) {
-  const order = [], any = new Map();
-  for (const p of [...list].sort((a, b) => a.time - b.time)) {
-    const n = numberOf(p.plate);
-    if (n === null) continue;
-    if (!any.has(n)) any.set(n, p);
-    if (n === order.length) order.push(p);
-  }
-  return { order, any };
-}
 
 /* ---------- Skärmar ---------- */
-const SCREENS = ['home', 'order', 'any', 'book'], scrolled = {};
-let screen_ = 'home', hundred = 0, shown = null;
+const SCREENS = ['home', 'game', 'any', 'book'], scrolled = {};
+let screen_ = 'home', game = 'order', hundred = 0;
+const shown = {};
 
 // Egna poster i historiken gör att svep från vänsterkanten går tillbaka, som i andra appar.
 function show(name, motion) {
@@ -47,16 +34,18 @@ function show(name, motion) {
   draw();
   scrollTo(0, motion === 'push' ? 0 : scrolled[name] || 0);
 }
-function go(name) { history.pushState({ screen: name }, ''); show(name, 'push'); }
+function go(name) { history.pushState({ screen: name, game }, ''); show(name, 'push'); }
+function openGame(id) { if (id === 'any') go('any'); else { game = id; go('game'); } }
 let tappedBack = false;
 addEventListener('popstate', e => {
   const to = e.state && SCREENS.includes(e.state.screen) ? e.state.screen : 'home';
+  if (to === 'game') game = e.state.game;
   show(to, tappedBack ? 'pop' : ''); tappedBack = false;
 });
 function barColor() {
-  const c = screen_ === 'order' ? '--orange' : screen_ === 'any' ? '--mint' : '';
+  const tone = screen_ === 'game' ? gameOf(game).tone : screen_ === 'any' ? gameOf('any').tone : '';
   const dark = matchMedia('(prefers-color-scheme:dark)').matches;
-  document.querySelector('meta[name=theme-color]').content = c ? getComputedStyle(document.documentElement).getPropertyValue(c).trim() : dark ? '#000000' : '#f2f2f7';
+  document.querySelector('meta[name=theme-color]').content = tone || (dark ? '#000000' : '#f2f2f7');
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', barColor);
 
@@ -83,19 +72,21 @@ function fill(ul, list, empty) {
 }
 
 // Sifferhjulet med förra, nästa och kommande nummer. Rullar ett steg när ett nummer hittas.
-function drawDial(el, n, roll) {
-  const now = Math.min(n, 999), reel = document.createElement('span'), eu = document.createElement('span');
+function drawDial(el, id, p) {
+  const n = p[id].next, step = id === 'down' ? -1 : 1, roll = n === shown[id] + step;
+  const now = Math.min(Math.max(n, 0), 999), reel = document.createElement('span'), eu = document.createElement('span');
   reel.className = 'reel'; eu.className = 'eu';
   eu.innerHTML = '<svg viewBox="0 0 40 110" width="100%" height="100%" aria-hidden="true"><g fill="#fc0">' +
     Array.from({ length: 12 }, (_, i) => `<circle cx="${20 + 11 * Math.sin(i * Math.PI / 6)}" cy="${32 - 11 * Math.cos(i * Math.PI / 6)}" r="1.7"/>`).join('') +
     '</g><text x="20" y="92" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="24" fill="#fff">S</text></svg>';
-  for (const k of [now - 1, now, now + 1]) {
+  for (const k of [now - step, now, now + step]) {
     const b = document.createElement('b');
     b.textContent = k < 0 || k > 999 ? '' : pad3(k);
     if (k === now) b.className = 'now'; else b.setAttribute('aria-hidden', 'true');
     reel.append(b);
   }
   el.replaceChildren(reel, eu);
+  shown[id] = n;
   if (roll && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
     reel.animate([{ transform: 'translateY(33.333%)' }, { transform: 'none' }], { duration: 750, easing: 'cubic-bezier(.3,1.25,.4,1)' });
   }
@@ -111,22 +102,71 @@ const ALL_DOTS = Array.from({ length: 1000 }, (_, n) => {
   return [(h % 5) * 11 + i % 10 + .5, Math.floor(h / 5) * 10.5 + Math.floor(i / 10) + .5, n];
 });
 
-function drawHome({ order, any }) {
-  $('home-order').textContent = order.length === 1000 ? 'Klart! Alla 1000 hittade.' : order.length ? order.length + ' av 1000 hittade' : 'Börja med en skylt som slutar på 000';
-  $('home-any').textContent = any.size + ' av 1000 hittade';
-  dots($('home-map'), ALL_DOTS, any);
+// Liten bild av ett spel: en prick per sak att hitta, eller senaste numret eller ordet.
+function tilePicture(id, { found, keys, next }) {
+  if (id === 'down' || id === 'words') {
+    const b = document.createElement('b');
+    b.className = 'sign'; b.textContent = id === 'down' ? pad3(Math.max(next, 0)) : [...found.keys()].pop() || 'ORD';
+    if (id === 'words' && !found.size) b.classList.add('none');
+    return b;
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), total = gameOf(id).total;
+  const cols = total === 100 ? 20 : total === 23 ? 12 : 5, gap = 20 / cols, rows = Math.ceil(total / cols), dy = total === 100 ? 1 : 2.5;
+  svg.setAttribute('viewBox', '0 0 20 5'); svg.setAttribute('class', 'dots'); svg.setAttribute('aria-hidden', 'true');
+  svg.style.setProperty('--dot', total === 100 ? .74 : total === 23 ? 1.25 : 1.8);
+  dots(svg, Array.from({ length: total }, (_, i) => [(i % cols + .5) * gap, (Math.floor(i / cols) + .5) * dy + (5 - rows * dy) / 2, keys[i]]), found);
+  return svg;
+}
+function status(id, { found, done, next }) {
+  if (done) return 'Klart!';
+  if (next !== undefined) return 'Nästa är ' + pad3(next);
+  return id === 'words' ? found.size + ' ord' : found.size + ' av ' + gameOf(id).total;
+}
+function drawHome(p) {
+  const order = p.order.found.size;
+  $('home-order').textContent = p.order.done ? 'Klart! Alla 1000 hittade.' : order ? order + ' av 1000 hittade' : 'Börja med en skylt som slutar på 000';
+  $('home-any').textContent = p.any.found.size + ' av 1000 hittade';
+  dots($('home-map'), ALL_DOTS, p.any.found);
+  drawDial($('go-order').querySelector('.dial'), 'order', p);
+  $('tiles').replaceChildren(...GAMES.slice(2).map(g => {
+    const b = document.createElement('button'), title = document.createElement('span'), text = document.createElement('span');
+    b.type = 'button'; b.className = 'mode tile tone'; b.style.setProperty('--tone', g.tone); b.onclick = () => openGame(g.id);
+    title.className = 'mode-title'; title.textContent = g.title; text.className = 'mode-text'; text.textContent = g.id === 'down' ? p.down.found.size + ' av 1000' : status(g.id, p[g.id]);
+    b.append(title, tilePicture(g.id, p[g.id]), text);
+    return b;
+  }));
   $('home-book').textContent = !plates.length ? 'Här hamnar skyltarna du fotar' : plates.length === 1 ? '1 skylt' : plates.length + ' skyltar';
   const photos = plates.filter(p => p.photo).sort((a, b) => b.time - a.time).slice(0, 3).map(p => { const i = document.createElement('img'); i.alt = ''; i.src = p.photo; return i; });
   $('home-photos').replaceChildren(...photos); $('home-photos').hidden = !photos.length;
 }
-function drawOrder({ order }) {
-  const done = order.length === 1000;
-  $('order-label').textContent = done ? 'Klart! Du har hittat alla.' : 'Leta efter en skylt med';
-  $('order-meter').style.width = order.length / 10 + '%'; $('order-meter').hidden = !order.length;
-  $('order-count').textContent = order.length + ' av 1000 hittade';
-  fill($('order-list'), order.slice(-20).reverse(), 'Inget än. Första skylten ska sluta på 000.');
+function cells(keys, found) {
+  return keys.map(k => {
+    const p = found.get(k), el = document.createElement(p ? 'button' : 'span'), name = typeof k === 'number' ? pad3(k) : k;
+    el.textContent = name;
+    if (p) { el.type = 'button'; el.setAttribute('aria-label', name + ', hittad'); el.onclick = () => openReview(p); }
+    return el;
+  });
 }
-function drawAny({ any }) {
+function drawGame(all) {
+  const g = gameOf(game), p = all[game], size = p.found.size, dial = p.next !== undefined, run = game === 'ten' || game === 'hundred';
+  $('game').style.setProperty('--tone', g.tone);
+  $('game-title').textContent = g.title;
+  $('game-how').textContent = !p.done ? g.how : dial ? 'Klart! Du har hittat alla.' : 'Klart! Du har hittat alla ' + g.total + '.';
+  $('dial').hidden = $('game-count').hidden = !dial; $('game-total').hidden = dial;
+  if (dial) drawDial($('dial'), game, all);
+  $('game-count').textContent = size + ' av 1000 hittade';
+  $('game-size').textContent = size; $('game-of').textContent = g.total ? ' av ' + g.total : ' ord';
+  $('game-meter').style.width = size / g.total * 100 + '%'; $('game-meter').parentNode.hidden = !g.total || !size;
+  $('game-run').hidden = !run || !size;
+  if (run && size) $('game-run').textContent = pad3(p.keys[0]) + ' till ' + pad3(p.keys.at(-1));
+  $('game-grid').hidden = !p.keys.length;
+  $('game-grid').classList.toggle('loose', !run);
+  $('game-grid').replaceChildren(...cells(p.keys, p.found));
+  const empty = game === 'order' ? 'Inget än. Första skylten ska sluta på 000.' : game === 'down' ? 'Inget än. Första skylten ska sluta på 999.' : 'Inget än. Skyltar du fotar hamnar här om de passar.';
+  fill($('game-list'), [...p.found.values()].sort((a, b) => b.time - a.time).slice(0, game === 'words' ? Infinity : 20), empty);
+}
+function drawAny(p) {
+  const any = p.any.found;
   $('any-count').textContent = any.size;
   $('hundreds').replaceChildren(...Array.from({ length: 10 }, (_, h) => {
     const b = document.createElement('button'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -136,29 +176,22 @@ function drawAny({ any }) {
     b.onclick = () => { hundred = h; draw(); };
     return b;
   }));
-  let found = 0;
-  $('grid').replaceChildren(...Array.from({ length: 100 }, (_, i) => {
-    const n = hundred * 100 + i, p = any.get(n), el = document.createElement(p ? 'button' : 'span');
-    el.textContent = pad3(n);
-    if (p) { found++; el.type = 'button'; el.setAttribute('aria-label', pad3(n) + ', hittad'); el.onclick = () => openReview(p); }
-    return el;
-  }));
+  const keys = steps(100, hundred * 100, 1);
+  $('grid').replaceChildren(...cells(keys, any));
   $('grid-title').textContent = hundred + '00 till ' + hundred + '99';
-  $('grid-count').textContent = found + ' av 100';
+  $('grid-count').textContent = keys.filter(k => any.has(k)).length + ' av 100';
 }
 function drawBook() {
   const q = clean($('search').value), list = [...plates].sort((a, b) => b.time - a.time);
   fill($('book-list'), list.filter(p => p.plate.includes(q)), q ? 'Inga skyltar matchar sökningen.' : 'Boken är tom. Tryck på Fota skylt för att börja.');
 }
 function draw() {
-  const p = progress(plates), n = p.order.length;
+  const p = progress(plates);
   barColor();
   if (screen_ === 'home') drawHome(p);
-  if (screen_ === 'order') drawOrder(p);
+  if (screen_ === 'game') drawGame(p);
   if (screen_ === 'any') drawAny(p);
   if (screen_ === 'book') drawBook();
-  if (screen_ === 'home' || screen_ === 'order') drawDial(screen_ === 'home' ? $('go-order').querySelector('.dial') : $('dial'), n, shown !== null && n === shown + 1);
-  if (screen_ === 'home' || screen_ === 'order') shown = n;
 }
 let toastTimer;
 function toast(text) {
@@ -294,31 +327,40 @@ function openReview(entry, message = '') {
   $('review').scrollTop = 0;
   judge();
 }
-function verdict(plate) {
+// Spelen som skylten räknas i, om den sparas så som den står nu.
+function hits(entry) {
+  const after = progress(plates.filter(p => p.id !== entry.id).concat(entry));
+  return GAMES.filter(g => [...after[g.id].found.values()].includes(entry)).map(g => ({ ...g, text: status(g.id, after[g.id]) }));
+}
+function verdict(plate, count) {
   if (!plate) return note || 'Skriv in numret.';
   if (plate.length < 2 || plate.length > 7) return 'En skylt har mellan 2 och 7 tecken.';
-  const n = numberOf(plate), { order, any } = progress(plates), parts = [];
-  const twin = plates.find(p => p.plate === plate && p.id !== current.id);
+  const parts = [], twin = plates.find(p => p.plate === plate && p.id !== current.id);
   if (twin) parts.push('Skylten finns redan i boken, från ' + when(twin.time) + '.');
-  if (n === null) parts.push('Sparas i boken men räknas inte i spelet. Där räknas bara skyltar med tre bokstäver och tre siffror.');
-  else if (!current.id) {
-    if (n === order.length) parts.push(pad3(n) + ' är nästa nummer i Play in Order!');
-    else if (order.length < 1000) parts.push('Play in Order letar efter ' + pad3(order.length) + '.');
-    parts.push(any.has(n) ? pad3(n) + ' har du redan i Collect Them All.' : pad3(n) + ' är nytt i Collect Them All.');
-  }
+  if (!lettersOf(plate)) parts.push('Sparas i boken men räknas inte i spelen. Där räknas bara vanliga skyltar, som ABC 123.');
+  else if (numberOf(plate) === null) parts.push('Skylten slutar på en bokstav och räknas bara i A to Z och Real Words.');
+  if (lettersOf(plate) && !count) parts.push('Den ger inget nytt i spelen.');
   return parts.join(' ');
 }
 function judge() {
-  const plate = clean($('number').value);
-  $('save').disabled = plate.length < 2 || plate.length > 7;
-  $('verdict').textContent = verdict(plate);
+  const plate = clean($('number').value), ok = plate.length >= 2 && plate.length <= 7;
+  const list = ok ? hits({ id: current.id, plate, time: current.time || Date.now() }) : [];
+  $('save').disabled = !ok;
+  $('verdict').textContent = verdict(plate, list.length);
+  $('hits').hidden = $('hits-title').hidden = !list.length;
+  $('hits').replaceChildren(...list.map(g => {
+    const li = document.createElement('li'), dot = document.createElement('i'), name = document.createElement('strong'), text = document.createElement('small');
+    dot.style.background = g.tone; name.textContent = g.title; text.textContent = g.text;
+    li.append(dot, name, text);
+    return li;
+  }));
 }
 $('number').oninput = judge;
 $('form').onsubmit = async e => {
   e.preventDefault();
   if ($('save').disabled) return;
   $('save').disabled = true;
-  const isNew = !current.id, time = current.time || Date.now(), before = progress(plates).order.length;
+  const isNew = !current.id, time = current.time || Date.now(), before = progress(plates);
   const entry = { id: current.id || time + '-' + Math.random().toString(36).slice(2, 8), plate: clean($('number').value), time, photo: current.photo || '' };
   try { await store('readwrite', s => s.put(entry)); }
   catch { $('save').disabled = false; $('verdict').textContent = 'Det gick inte att spara. Kontrollera att telefonen har ledigt utrymme och försök igen.'; return; }
@@ -327,16 +369,16 @@ $('form').onsubmit = async e => {
   const n = numberOf(entry.plate);
   if (n !== null) hundred = Math.floor(n / 100);
   draw();
-  const after = progress(plates).order.length;
-  if (after === 1000 && before < 1000) toast('Du har hittat alla 1000!');
-  else if (after > before) toast(pad3(after - 1) + ' hittad! Nästa är ' + pad3(after) + '.');
-  else toast(pretty(entry.plate) + (isNew ? ' är sparad i boken.' : ' är ändrad.'));
+  const after = progress(plates), won = GAMES.filter(g => after[g.id].done && !before[g.id].done), count = hits(entry).length;
+  if (won.length) toast(won.map(g => g.title).join(' och ') + ' är klart!');
+  else toast(pretty(entry.plate) + (isNew ? ' är sparad' : ' är ändrad') + (count ? ' och räknas i ' + count + ' spel.' : ' i boken.'));
   if (isNew && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 };
 $('delete').onclick = () => {
-  const then = progress(plates.filter(p => p.id !== current.id)).order.length;
-  $('confirm-text').textContent = pretty(current.plate) + ' och bilden tas bort för alltid.' +
-    (then < progress(plates).order.length ? ' Play in Order går tillbaka till ' + pad3(then) + '.' : '');
+  const now = progress(plates), then = progress(plates.filter(p => p.id !== current.id)), less = GAMES.filter(g => then[g.id].found.size < now[g.id].found.size);
+  const back = less.filter(g => then[g.id].next !== undefined).map(g => ' ' + g.title + ' går tillbaka till ' + pad3(then[g.id].next) + '.');
+  const rest = less.filter(g => then[g.id].next === undefined).map(g => g.title);
+  $('confirm-text').textContent = pretty(current.plate) + ' och bilden tas bort för alltid.' + back.join('') + (rest.length ? ' Du får en mindre i ' + rest.join(', ').replace(/, ([^,]*)$/, ' och $1') + '.' : '');
   $('confirm').showModal();
 };
 $('confirm-no').onclick = () => $('confirm').close();
@@ -379,7 +421,7 @@ $('camera').oncancel = e => { e.preventDefault(); closeCamera(); };
 $('snap').onclick = snap;
 $('manual').onclick = () => { closeCamera(); openReview({ plate: '', photo: '' }); $('number').focus(); };
 $('review-close').onclick = () => $('review').close();
-for (const name of ['order', 'any', 'book']) $('go-' + name).onclick = () => go(name);
+$('go-order').onclick = () => openGame('order'); $('go-any').onclick = () => openGame('any'); $('go-book').onclick = () => go('book');
 for (const b of document.querySelectorAll('.back')) b.onclick = () => { tappedBack = true; history.back(); };
 $('search').oninput = drawBook;
 document.addEventListener('visibilitychange', () => {

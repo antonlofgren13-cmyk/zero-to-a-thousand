@@ -30,12 +30,12 @@
   <h1>Zero to a&nbsp;Thousand</h1>
   <p id="install" class="note" hidden>Lägg appen på hemskärmen innan du börjar samla: tryck på Dela i Safari och välj Lägg till på hemskärmen. Boken i Safari och boken på hemskärmen är två olika böcker.</p>
 
-  <button id="go-order" class="mode orange" type="button">
+  <button id="go-order" class="mode tone" style="--tone:#ff9f1c" type="button">
     <span class="mode-title">Play in Order</span>
     <span class="dial small"></span>
     <span class="mode-text" id="home-order"></span>
   </button>
-  <button id="go-any" class="mode mint" type="button">
+  <button id="go-any" class="mode tone" style="--tone:#63dcb4" type="button">
     <span class="mode-title">Collect Them All</span>
     <svg id="home-map" class="dots" viewBox="0 0 54 20.5" aria-hidden="true"></svg>
     <span class="mode-text" id="home-any"></span>
@@ -45,22 +45,27 @@
     <span><strong>Boken</strong><small id="home-book"></small></span>
     <svg class="icon chevron"><use href="#i-next"/></svg>
   </button>
+  <h2>Fler spel</h2>
+  <div id="tiles" class="tiles"></div>
 </main>
 
-<main id="order" class="screen" hidden>
-  <div class="field orange">
-    <div class="bar"><button class="back glass" type="button" aria-label="Tillbaka"><svg class="icon"><use href="#i-back"/></svg></button><h1>Play in Order</h1></div>
-    <p id="order-label" class="lead">Leta efter en skylt med</p>
+<main id="game" class="screen" hidden>
+  <div class="field tone">
+    <div class="bar"><button class="back glass" type="button" aria-label="Tillbaka"><svg class="icon"><use href="#i-back"/></svg></button><h1 id="game-title"></h1></div>
+    <p class="total" id="game-total"><span id="game-size">0</span><b id="game-of"></b></p>
+    <p id="game-how" class="lead"></p>
     <div class="dial" id="dial"></div>
-    <div class="meter" aria-hidden="true"><b id="order-meter"></b></div>
-    <p id="order-count" class="count"></p>
+    <div class="meter" aria-hidden="true"><b id="game-meter"></b></div>
+    <p id="game-count" class="count"></p>
   </div>
+  <h2 id="game-run"></h2>
+  <div id="game-grid" class="grid"></div>
   <h2>Senast hittade</h2>
-  <ul id="order-list" class="group"></ul>
+  <ul id="game-list" class="group"></ul>
 </main>
 
-<main id="any" class="screen" hidden>
-  <div class="field mint">
+<main id="any" class="screen" style="--tone:#63dcb4" hidden>
+  <div class="field tone">
     <div class="bar"><button class="back glass" type="button" aria-label="Tillbaka"><svg class="icon"><use href="#i-back"/></svg></button><h1>Collect Them All</h1></div>
     <p class="total"><span id="any-count">0</span> av 1000</p>
     <div id="hundreds" class="hundreds" role="group" aria-label="Välj hundratal"></div>
@@ -109,6 +114,8 @@
     <label for="number" class="lead">Stämmer numret?</label>
     <div class="plate"><input id="number" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>
     <p id="verdict" role="status"></p>
+    <h2 id="hits-title">Räknas i</h2>
+    <ul id="hits" class="group"></ul>
     <img id="review-photo" alt="Bilden på skylten">
     <p id="review-date" class="foot"></p>
     <div class="group actions" id="delete-group"><button id="delete" class="red" type="button">Ta bort ur boken</button></div>
@@ -123,6 +130,7 @@
 <p id="toast" role="status"></p>
 <script src="vendor/tesseract.min.js" defer></script>
 <script src="ocr.js" defer></script>
+<script src="games.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>
