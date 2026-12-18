@@ -6,3 +6,5 @@ Webbapp där man fotar svenska registreringsskyltar och samlar nummer, bokstäve
 - Bilder och nummer sparas bara i telefonen (IndexedDB). Inget skickas någonstans.
 - Fungerar utan internet efter första besöket. Höj `CACHE` i `sw.js` när en fil ändras.
 - Inget byggsteg: öppna mappen via en webbserver, till exempel `python -m http.server`.
+
+Vill du ha en egen version? Följ [KOM-IGANG.md](KOM-IGANG.md).
